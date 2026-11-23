@@ -29,10 +29,10 @@ html = html.replace(/<[^>]+\bdata-i18n-(aria|alt)="[^"]+"[^>]*>/g, tag => tag.re
   return `${name}="${english[key].replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"`;
 }));
 html = html.replace('<html lang="fr">', '<html lang="en">')
-  .replace('<title>François de Gennaro — Réseaux & développement logiciel</title>', '<title>François de Gennaro — Networks & software development</title>')
-  .replace(/<meta name="description"[^>]+>/, '<meta name="description" content="Hybrid profile in Mons, Belgium: networks, Linux and software development. Java and SQL projects, Python tooling and Rust learning. Seeking an internship.">')
-  .replace('property="og:title" content="François de Gennaro — Réseaux & développement logiciel"', 'property="og:title" content="François de Gennaro — Networks & software development"')
-  .replace('property="og:description" content="Réseaux et développement logiciel : projets Java et SQL, scripts Python, apprentissage Rust et laboratoire IPv4 interactif."', 'property="og:description" content="Networks and software development: Java and SQL projects, Python scripts, Rust learning and an interactive IPv4 lab."')
+  .replace(/<title>[^<]*<\/title>/, "<title>François de Gennaro — Computer science, networks and development</title>")
+  .replace(/<meta name="description"[^>]+>/, "<meta name=\"description\" content=\"Computer science student in Mons, Belgium. Java and SQL projects, Python scripts, Rust learning, Linux and networking work. Code and interactive tools.\">")
+  .replace(/(<meta property="og:title" content=")[^"]+/, '$1'+"François de Gennaro — Computer science, networks and development")
+  .replace(/(<meta property="og:description" content=")[^"]+/, '$1'+"Computer science student in Mons, Belgium. Java and SQL projects, Python scripts, Rust learning, Linux and networking work. Code and interactive tools.")
   .replace('content="fr_BE"', 'content="en_GB"')
   .replace(`rel="canonical" href="${origin}/"`, `rel="canonical" href="${origin}/en/"`)
   .replaceAll('"./assets/', '"../assets/')

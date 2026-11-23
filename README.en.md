@@ -1,6 +1,6 @@
 # François de Gennaro — networks and software development
 
-Bilingual portfolio of a computer science student in Mons, Belgium, certified in **Cisco CCST Networking**. A hybrid networking and development profile: Java and SQL projects, Python tooling, Rust learning and an interactive IPv4 lab.
+Personal website of a computer science student in Mons, Belgium, certified in **Cisco CCST Networking**. Java and SQL projects, Python tooling, Rust learning, Linux work and interactive networking tools.
 
 [Live website](https://portfolio.jobandjudith.com/en/) · [Français](README.md) · [English CV](https://portfolio.jobandjudith.com/assets/cv/CV_Francois_de_Gennaro_EN.pdf)
 
@@ -60,6 +60,6 @@ The default branch, `refonte-pro-2026`, contains this portfolio. `main` preserve
 
 ## Scope
 
-Track, Flag & Execute is **in design**, not a delivered simulation engine. The landing-page topology is illustrative. Java and SQL are separate projects; Azure coursework resources are not permanent public services. A future Python/SQL lab application remains a possible direction.
+Track, Flag & Execute is **in design**. Its interactive prototype presents five predefined HTTP traces; the simulation engine is still to be developed. The Java application and MariaDB database are separate coursework projects.
 
 Author: **François de Gennaro**, Mons, Belgium. [LinkedIn](https://www.linkedin.com/in/françois-de-gennaro-it/) · [GitHub](https://github.com/erebethos).

@@ -1,6 +1,6 @@
 # François de Gennaro — réseaux et développement logiciel
 
-Portfolio bilingue d’un étudiant en informatique à Mons, certifié **Cisco CCST Networking**. Profil hybride réseaux et développement : projets Java et SQL, outillage Python, apprentissage Rust et laboratoire IPv4 interactif.
+Site personnel d’un étudiant en informatique à Mons, certifié **Cisco CCST Networking**. Projets Java et SQL, outillage Python, apprentissage Rust, travaux Linux et outils réseau interactifs.
 
 [Voir le site](https://portfolio.jobandjudith.com/) · [English](README.en.md) · [CV français](https://portfolio.jobandjudith.com/assets/cv/CV_Francois_de_Gennaro_FR.pdf) · [CV anglais](https://portfolio.jobandjudith.com/assets/cv/CV_Francois_de_Gennaro_EN.pdf)
 
@@ -83,6 +83,6 @@ SITE_ORIGIN=https://portfolio.jobandjudith.com npm run check
 
 ## Périmètre et suite
 
-**Track, Flag & Execute est en conception** : la topologie d’accueil n’est pas une supervision réelle ni un moteur de simulation opérationnel. Java et SQL sont deux projets distincts ; les ressources Azure scolaires ne sont pas des services publics permanents. Une future application Python/SQL reste une piste, sans fonctionnalité annoncée comme livrée.
+**Track, Flag & Execute est en conception**. Sa maquette interactive présente cinq traces HTTP prédéfinies ; le moteur de simulation reste à développer. L’application Java et la base MariaDB sont deux travaux scolaires distincts.
 
 Auteur : **François de Gennaro**, Mons, Belgique. [LinkedIn](https://www.linkedin.com/in/françois-de-gennaro-it/) · [GitHub](https://github.com/erebethos).

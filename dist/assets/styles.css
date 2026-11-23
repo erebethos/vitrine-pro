@@ -36,7 +36,13 @@
 @layer components {
   .project-source-link{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:16px;padding-top:12px;border-top:1px solid var(--line);font-size:11px;color:var(--green)}
   .project-source-link:hover{text-decoration:underline;text-underline-offset:4px}
-  .hero-focus{font-size:11px;line-height:1.7;color:var(--green);margin-top:18px;letter-spacing:.1em}
+  .hero h1{font-size:clamp(3.25rem,6vw,5.5rem);line-height:1.05;margin:22px 0}
+  .hero-focus{font-size:1.125rem;line-height:1.5;color:var(--green);margin:0 0 18px;letter-spacing:0}
+  .hero-support{font-size:1rem}
+  .profile-copy>p:not(.eyebrow),.section-heading>p,.skill-row p,.card-body>p:not(.project-category),.featured-copy>p:not(.project-category),.contact-layout>div>p:not(.eyebrow){font-size:1rem}
+  .main-nav a,.header-contact,.button,.text-link,.project-link,.card-body .project-link,.project-source-link,.contact-row{font-size:.875rem}
+  #dialog-content p,#dialog-content li{font-size:1rem}
+  .contact-section h2{font-size:clamp(2.4rem,4.4vw,3.7rem)}
   .hero-stack{margin-top:20px}
   .hero-stack li{font-size:11px;padding:5px 11px;background:var(--sage);color:var(--green)}
   .project-card-primary{border-color:var(--green)}
@@ -45,7 +51,11 @@
   #projets .project-grid{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:0;margin-bottom:32px}
   #projets .project-grid .card-body h3{min-height:0}
   @media(max-width:600px){
-    .hero-focus{font-size:10px}
+    .hero h1{font-size:clamp(2.9rem,13vw,4.5rem)}
+    .hero-focus{font-size:1rem}
+    .hero-cta{flex-wrap:wrap;gap:18px}
+    .main-nav{gap:8px}
+    .main-nav a{font-size:.8125rem}
     #projets .project-grid{grid-template-columns:1fr}
   }
   .featured-copy .project-link:focus-visible { outline-color: var(--white); }
