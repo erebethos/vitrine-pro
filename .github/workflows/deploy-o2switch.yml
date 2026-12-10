@@ -1,4 +1,4 @@
-name: Publier le portfolio sur o2switch
+name: Retirer le portfolio et auditer les fichiers publics
 
 on:
   push:
@@ -30,7 +30,8 @@ jobs:
           npm run build
           npm test
           npm run check
-      - name: Publier sur le sous-domaine
+          python3 -m unittest discover -s tests -p "test_retirement.py"
+      - name: Retirer le site public et vérifier les anciennes URL
         env:
           O2_SSH_USER: ${{ secrets.O2_SSH_USER }}
           O2_SSH_PRIVATE_KEY: ${{ secrets.O2_SSH_PRIVATE_KEY }}

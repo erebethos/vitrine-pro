@@ -1,4 +1,4 @@
-import { mkdtemp, writeFile, chmod, rm, access } from 'node:fs/promises';
+import { mkdtemp, writeFile, readFile, chmod, rm, access } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, posix } from 'node:path';
 import { spawn } from 'node:child_process';
@@ -19,9 +19,10 @@ export function deploymentPlan(env) {
   return { user, destination, revision, server: site.o2Server, backup: `/home/${user}/.portfolio-backups/${revision}`, origin: site.publicOrigin };
 }
 
-async function run(command, args, signal) {
+async function run(command, args, signal, input) {
   await new Promise((resolve, reject) => {
-    const child = spawn(command, args, { stdio: 'inherit', signal, timeout: 180000 });
+    const child = spawn(command, args, { stdio: [input === undefined ? 'inherit' : 'pipe', 'inherit', 'inherit'], signal, timeout: 180000 });
+    if (input !== undefined) { child.stdin.on('error', reject); child.stdin.end(input); }
     child.once('error', reject);
     child.once('exit', code => code === 0 ? resolve() : reject(new Error(`${command}: échec (${code}).`)));
   });
@@ -95,15 +96,28 @@ export async function deploy(env = process.env) {
     const command = `mkdir -p -- '${plan.destination}' && test "$(readlink -f -- '${plan.destination}')" = '${plan.destination}' && mkdir -p -- '${plan.backup}'`;
     console.log('Déploiement : connexion SSH et vérification du dossier.');
     await run('ssh', [...options, remote, command], controller.signal);
-    await writeFile(new URL('../dist/deployment.json', import.meta.url), `${JSON.stringify({ revision: plan.revision, builtAt: new Date().toISOString() })}\n`);
-    // No --delete: unrelated remote files are preserved. Replaced files have an off-webroot backup.
-    const transport = ['ssh', ...options.map(option => `'${option.replaceAll("'", "'\\''")}'`)].join(' ');
-    console.log('Déploiement : transfert des fichiers.');
-    await run('rsync', ['--archive', '--compress', '--checksum', '--delay-updates', '--backup', `--backup-dir=${plan.backup}`, '--timeout=60', '-e', transport, 'dist/', `${remote}:${plan.destination}/`], controller.signal);
-    console.log('Déploiement : vérification HTTPS de la révision publique.');
-    const live = await requestJson(`${plan.origin}/deployment.json?revision=${plan.revision}`, { cache: 'no-store', signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]) });
-    if (live.revision !== plan.revision) throw new Error('Les fichiers ont été transférés, mais la révision publique ne correspond pas. Vérifier le sous-domaine et sa racine.');
-    console.log(`Version vérifiée sur ${plan.origin}`);
+    if ((env.O2_SITE_MODE || site.publicationMode) !== 'withdrawn') {
+      throw new Error('Public portfolio publishing is retired; use the migration branch for a new domain.');
+    }
+    console.log('Retrait : mise hors ligne des fichiers et audit des racines publiques.');
+    const source = await readFile(new URL('./retire-public-portfolio.py', import.meta.url), 'utf8');
+    const hashes = [];
+    for (const asset of ['portrait.png', 'ccst-networking.png']) {
+      const { createHash } = await import('node:crypto');
+      hashes.push(createHash('sha256').update(await readFile(new URL(`../dist/assets/${asset}`, import.meta.url))).digest('hex'));
+    }
+    const withdrawal = `python3 - --destination '${plan.destination}' --revision '${plan.revision}' --known-hashes '${hashes.join(',')}'`;
+    await run('ssh', [...options, remote, withdrawal], controller.signal, source);
+    for (const path of ['/', '/en/', '/assets/portrait.png', '/assets/cv/CV_Francois_de_Gennaro_FR.pdf', '/assets/cv/CV_Francois_de_Gennaro_EN.pdf', '/assets/content.mjs', '/deployment.json']) {
+      const response = await fetch(`${plan.origin}${path}`, { redirect: 'manual', signal: AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]) });
+      if (response.status !== 410) throw new Error(`Retrait non confirme : ${path} (${response.status}).`);
+      if (!response.headers.get('x-robots-tag')?.includes('noindex')) throw new Error(`Desindexation absente : ${path}.`);
+      const body = await response.text();
+      if (/gennaro|fran[cç]ois|erebethos|mailbox|linkedin|credly/i.test(body)) throw new Error(`Donnee personnelle encore presente : ${path}.`);
+    }
+    const main = await fetch('https://jobandjudith.com/', { signal: AbortSignal.timeout(20000) });
+    if (!main.ok || !/JOB.*JUDITH/i.test(await main.text())) throw new Error('Site principal a verifier apres retrait.');
+    console.log('Retrait HTTPS confirme : anciennes pages et fichiers en 410 ; site principal accessible.');
   } finally {
     let cleanupFailed = false;
     if (attemptedWhitelist && runnerIp) {
