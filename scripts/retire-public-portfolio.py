@@ -10,6 +10,7 @@ import subprocess
 import unicodedata
 import zlib
 
+HOSTING_INVENTORY = None
 MARKER = '# portfolio-withdrawn'
 HTACCESS = '''# portfolio-withdrawn
 Options -Indexes
@@ -53,9 +54,9 @@ def identity_matches(data, filename=''):
 
 
 def discover_roots(home):
-    cli = '/usr/local/cpanel/bin/uapi'
-    result = subprocess.run([cli, '--output=json', 'DomainInfo', 'domains_data', 'format=list'], stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, timeout=40, check=True)
-    payload = json.loads(result.stdout)
+    payload = HOSTING_INVENTORY
+    if not isinstance(payload, dict):
+        raise RuntimeError('Hosting inventory must be supplied by the authenticated cPanel API')
     result = payload.get('result', payload)
     if result.get('status') != 1:
         raise RuntimeError('cPanel domain inventory was not confirmed')

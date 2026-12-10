@@ -100,7 +100,15 @@ export async function deploy(env = process.env) {
       throw new Error('Public portfolio publishing is retired; use the migration branch for a new domain.');
     }
     console.log('Retrait : mise hors ligne des fichiers et audit des racines publiques.');
-    const source = await readFile(new URL('./retire-public-portfolio.py', import.meta.url), 'utf8');
+    const inventory = await requestJson(`https://${plan.server}:2083/execute/DomainInfo/domains_data?format=list`, {
+      headers: { Authorization: `cpanel ${plan.user}:${env.O2_CPANEL_TOKEN}` },
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(45000)])
+    });
+    const inventoryResult = inventory.result || inventory;
+    if (inventoryResult.status !== 1) throw new Error('Inventaire des domaines cPanel non confirme.');
+    const script = await readFile(new URL('./retire-public-portfolio.py', import.meta.url), 'utf8');
+    const assignment = `HOSTING_INVENTORY = json.loads(${JSON.stringify(JSON.stringify(inventory))})\n`;
+    const source = script.replace("MARKER = '# portfolio-withdrawn'", `${assignment}MARKER = '# portfolio-withdrawn'`);
     const hashes = [];
     for (const asset of ['portrait.png', 'ccst-networking.png']) {
       const { createHash } = await import('node:crypto');
