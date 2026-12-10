@@ -110,7 +110,7 @@ export async function deploy(env = process.env) {
     const assignment = `HOSTING_INVENTORY = json.loads(${JSON.stringify(JSON.stringify(inventory))})\n`;
     const source = script.replace("MARKER = '# portfolio-withdrawn'", `${assignment}MARKER = '# portfolio-withdrawn'`);
     const hashes = [];
-    for (const asset of ['portrait.png', 'ccst-networking.png']) {
+    for (const asset of ['portrait.png', 'ccst-networking.png', 'cv/CV_Francois_de_Gennaro_FR.pdf', 'cv/CV_Francois_de_Gennaro_EN.pdf']) {
       const { createHash } = await import('node:crypto');
       hashes.push(createHash('sha256').update(await readFile(new URL(`../dist/assets/${asset}`, import.meta.url))).digest('hex'));
     }

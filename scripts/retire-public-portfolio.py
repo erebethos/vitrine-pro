@@ -151,6 +151,21 @@ def audit_root(root, known_hashes):
     return {'checked': checked, 'skipped_large': skipped, 'matches': matches}
 
 
+def passenger_static_mounts(root, home):
+    configuration = root / '.htaccess'
+    if not configuration.is_file():
+        return []
+    text = configuration.read_text(errors='replace')
+    match = re.search(r'^\s*PassengerAppRoot\s+["\x27]?([^"\x27\r\n]+?)["\x27]?\s*$', text, re.M | re.I)
+    if not match:
+        return []
+    application = Path(match.group(1).strip()).resolve()
+    if home not in application.parents:
+        raise ValueError('Application root is outside the account')
+    static = application / 'staticfiles'
+    return [static] if static.is_dir() else []
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--destination', required=True)
@@ -168,6 +183,8 @@ def main():
     for path, domains in roots.items():
         if domains:
             report['audits'].append({'domains': domains, **audit_root(Path(path), set(args.known_hashes.split(',')))})
+            for mount in passenger_static_mounts(Path(path), home):
+                report['audits'].append({'domains': domains, 'mount': '/static/', **audit_root(mount, set(args.known_hashes.split(',')))})
     if not any('jobandjudith.com' in item['domains'] for item in report['audits']):
         report['main_domain_inventory_missing'] = True
     (backup / 'audit.json').write_text(json.dumps(report, ensure_ascii=False, indent=2))

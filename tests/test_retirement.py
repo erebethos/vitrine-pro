@@ -59,6 +59,13 @@ class RetirementTests(unittest.TestCase):
         report = retirement.audit_root(self.main, {digest})
         self.assertEqual({x['path'] for x in report['matches']}, {'old.html', 'assets/photo.png'})
 
+    def test_passenger_static_files_are_audited_outside_document_root(self):
+        application = self.home / 'application'
+        static = application / 'staticfiles'
+        static.mkdir(parents=True)
+        (self.main / '.htaccess').write_text('PassengerAppRoot "' + str(application) + '"\n')
+        self.assertEqual(retirement.passenger_static_mounts(self.main, self.home), [static])
+
 
 if __name__ == '__main__':
     unittest.main()
