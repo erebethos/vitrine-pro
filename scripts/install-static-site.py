@@ -60,3 +60,20 @@ else:
     text+='\n<Files ".static-site-owner">\nRequire all denied\n</Files>\n'
     config.write_text(text)
 print('Static release verified on isolated document root.')
+if not p.get('httpsOnly'):
+    # Metadata only; keep report contents and visitor data behind hosting authentication.
+    candidates=[]
+    for folder in (home/'tmp'/'awstats',home/'tmp'/'webalizer'):
+        if folder.is_dir():
+            candidates.extend(x for x in folder.rglob('*') if p['hostname'] in x.name and x.is_file())
+    print('Private report configuration present:',any(x.suffix=='.conf' for x in candidates))
+    print('Private report data present:',any(x.suffix=='.txt' for x in candidates))
+    module=pathlib.Path('/usr/local/cpanel/Cpanel/API/StatsManager.pm')
+    if module.is_file():
+        import re
+        source=module.read_text()
+        for method in ('get_configuration','save_configuration'):
+            match=re.search(r'^sub '+method+r'\s*\{(.*?)(?=^sub |\Z)',source,re.M|re.S)
+            if match:
+                names=sorted(set(re.findall(r"(?:get|_get|required)\(\s*['\"]([a-zA-Z0-9_]+)['\"]",match.group(1))))
+                print('Statistics configuration method:',method,'; parameter names:',','.join(names))

@@ -42,6 +42,8 @@ async function privateStatisticsConfiguration(){
   const shape=(v,depth=0)=>depth>5?typeof v:Array.isArray(v)?v.slice(0,2).map(x=>shape(x,depth+1)):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).map(([k,x])=>[/^[a-z0-9-]+\./i.test(k)?'[domain]':k,shape(x,depth+1)])):typeof v==='boolean'||typeof v==='number'?v:typeof v==='string'&&/^(awstats|analog|webalizer|enabled|disabled|0|1)$/.test(v)?v:typeof v;
   console.log('Private statistics configuration schema:',JSON.stringify(shape(config)));
  }catch{console.log('Private statistics configuration API unavailable; check hosting reports.');}
+ try{await api('Stats','get_stats_daily',{domain:host});console.log('Authenticated daily statistics API available.');}
+ catch{console.log('Daily statistics not yet available through API.');}
 }
 async function execute(args,input){await new Promise((resolve,reject)=>{const child=spawn('ssh',args,{stdio:['pipe','inherit','inherit'],timeout:180000});child.stdin.on('error',reject);child.stdin.end(input);child.on('error',reject);child.on('close',code=>code===0?resolve():reject(new Error(`Remote deployment failed (${code}).`)));});}
 async function local(command,args,extra={}){await new Promise((resolve,reject)=>{const child=spawn(command,args,{stdio:'inherit',env:{...env,...extra},timeout:240000});child.on('error',reject);child.on('close',code=>code===0?resolve():reject(new Error('Certificate client failed.')));});}
