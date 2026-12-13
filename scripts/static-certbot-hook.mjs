@@ -1,0 +1,8 @@
+import {spawn} from 'node:child_process';
+const env=process.env;
+if(env.CERTBOT_DOMAIN!==env.STATIC_SITE_HOST||!/^\/home\/[a-z0-9_]+\/[a-z][a-z0-9-]*\.jobandjudith\.com$/.test(env.STATIC_SITE_TARGET||''))throw new Error('Certificate challenge outside the configured isolated site.');
+if(!/^[a-zA-Z0-9_-]+$/.test(env.CERTBOT_TOKEN||'')||!env.CERTBOT_VALIDATION||env.CERTBOT_VALIDATION.length>1024)throw new Error('Invalid challenge.');
+const payload={target:env.STATIC_SITE_TARGET,token:env.CERTBOT_TOKEN,validation:env.CERTBOT_VALIDATION,cleanup:process.argv[2]==='cleanup'};
+const script=`import pathlib,json,os\np=json.loads(PAYLOAD)\nroot=pathlib.Path(p['target'])\nmarker=root/'.static-site-owner'\nif not marker.exists() or marker.read_text()!=root.name: raise SystemExit('Unknown site owner.')\ndirectory=root/'.well-known'/'acme-challenge'\nif any(x.is_symlink() for x in (root,root/'.well-known',directory)): raise SystemExit('Unsafe challenge path.')\ndirectory.mkdir(parents=True,exist_ok=True)\nfile=directory/p['token']\nif file.is_symlink(): raise SystemExit('Unsafe challenge file.')\nif p['cleanup']:\n if file.exists() and file.read_text()==p['validation']: file.unlink()\nelse:\n file.write_text(p['validation'])\n os.chmod(str(file),0o644)\n`;
+const args=JSON.parse(env.STATIC_SSH_ARGS);
+await new Promise((resolve,reject)=>{const child=spawn('ssh',args,{stdio:['pipe','inherit','inherit'],timeout:60000});child.stdin.on('error',reject);child.stdin.end(`PAYLOAD = ${JSON.stringify(JSON.stringify(payload))}\n${script}`);child.on('error',reject);child.on('close',code=>code===0?resolve():reject(new Error('Certificate challenge transfer failed.')));});

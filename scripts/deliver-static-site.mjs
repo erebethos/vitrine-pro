@@ -3,6 +3,7 @@ import {spawn} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {isIP} from 'node:net';
+import {connect} from 'node:tls';
 import {deliveryPublicKey,openEnvelope} from './static-envelope.mjs';
 
 const env=process.env;
@@ -22,10 +23,11 @@ for(const [path,data]of Object.entries(release.files)){
 const server='oliviolet.o2switch.net';
 const target=`/home/${user}/${host}`;
 const headers={Authorization:`cpanel ${user}:${env.O2_CPANEL_TOKEN}`};
-async function api(module,method,params={}){
+async function api(module,method,params={},post=false){
  const url=new URL(`https://${server}:2083/execute/${module}/${method}`);
- for(const [k,v]of Object.entries(params))url.searchParams.set(k,String(v));
- let r;try{r=await fetch(url,{headers,redirect:'error',signal:AbortSignal.timeout(60000)});}catch{throw new Error(`Hosting API ${module}/${method}: network failure.`);}
+ const encoded=new URLSearchParams(Object.entries(params).map(([k,v])=>[k,String(v)]));
+ if(!post)url.search=encoded.toString();
+ let r;try{r=await fetch(url,{headers:post?{...headers,'Content-Type':'application/x-www-form-urlencoded'}:headers,method:post?'POST':'GET',body:post?encoded:undefined,redirect:'error',signal:AbortSignal.timeout(60000)});}catch{throw new Error(`Hosting API ${module}/${method}: network failure.`);}
  if(!r.ok)throw new Error(`Hosting API ${module}/${method}: HTTP ${r.status}.`);
  const raw=await r.json();const result=raw.result||raw;
  if(result.status!==1||result.errors?.length)throw new Error(`Hosting API ${module}/${method}: operation not confirmed.`);
@@ -34,6 +36,9 @@ async function api(module,method,params={}){
 function roots(data,found=[]){if(data&&typeof data==='object'){if(data.documentroot)found.push(data.documentroot);for(const v of Object.values(data))if(typeof v==='object')roots(v,found);}return found;}
 function findDomain(data,domain){if(data&&typeof data==='object'){if(data.domain===domain&&data.documentroot)return data;for(const value of Object.values(data)){if(typeof value==='object'){const match=findDomain(value,domain);if(match)return match;}}}return null;}
 async function execute(args,input){await new Promise((resolve,reject)=>{const child=spawn('ssh',args,{stdio:['pipe','inherit','inherit'],timeout:180000});child.stdin.on('error',reject);child.stdin.end(input);child.on('error',reject);child.on('close',code=>code===0?resolve():reject(new Error(`Remote deployment failed (${code}).`)));});}
+async function local(command,args,extra={}){await new Promise((resolve,reject)=>{const child=spawn(command,args,{stdio:'inherit',env:{...env,...extra},timeout:240000});child.on('error',reject);child.on('close',code=>code===0?resolve():reject(new Error('Certificate client failed.')));});}
+async function tlsDays(){return new Promise(resolve=>{let done=false;const finish=value=>{if(!done){done=true;socket.destroy();resolve(value);}};const socket=connect({host,port:443,servername:host,rejectUnauthorized:true},()=>finish((Date.parse(socket.getPeerCertificate().valid_to)-Date.now())/86400000));socket.setTimeout(10000,()=>finish(0));socket.on('error',()=>finish(0));});}
+if(env.STATIC_RENEW_ONLY==='true'&&(await tlsDays())>30){console.log('Certificate is valid; no renewal needed.');process.exit(0);}
 let temporary,runnerIp,added=false;let directions=new Set();
 try{
  let inventory=await api('DomainInfo','domains_data',{format:'list'});
@@ -57,12 +62,20 @@ try{
  const args=['-i',identity,'-o',`UserKnownHostsFile=${knownHosts}`,'-o','StrictHostKeyChecking=yes','-o','BatchMode=yes','-o','IdentitiesOnly=yes','-o','ConnectTimeout=20',`${user}@${server}`,'python3 -'];
  const remote=await readFile(new URL('./install-static-site.py',import.meta.url),'utf8');
  const payload={...release,target,revision:env.GITHUB_SHA,webroots:roots(inventory)};
- await execute(args,`PAYLOAD = ${JSON.stringify(JSON.stringify(payload))}\n${remote}`);
- console.log('Isolated static files installed.');
- try{await api('SSL','start_autossl_check');console.log('TLS certificate check requested.');}
- catch{
-   await execute(args,`import pathlib,re\nroot=pathlib.Path('/usr/local/cpanel/Cpanel/API')\nfor path in root.glob('*.pm'):\n if any(word in path.name.lower() for word in ('encrypt','ssl','acme')):\n  try:\n   text=path.read_text()\n   print('Certificate module:',path.name,'; methods:',','.join(re.findall(r'^sub ([a-zA-Z0-9_]+)',text,re.M)))\n  except OSError: pass\n`);
-   throw new Error('Host uses a separate certificate provider.');
+ if(env.STATIC_RENEW_ONLY!=='true'){
+   await execute(args,`PAYLOAD = ${JSON.stringify(JSON.stringify(payload))}\n${remote}`);
+   console.log('Isolated static files installed.');
+ }
+ if((await tlsDays())<30){
+   const venv=join(temporary,'certbot');
+   await local('python3',['-m','venv',venv]);
+   await local(join(venv,'bin','pip'),['install','--quiet','--disable-pip-version-check','certbot==5.11.0']);
+   const config=join(temporary,'certificate-config');
+   await local(join(venv,'bin','certbot'),['certonly','--non-interactive','--agree-tos','--register-unsafely-without-email','--manual','--preferred-challenges','http','--manual-auth-hook','node scripts/static-certbot-hook.mjs auth','--manual-cleanup-hook','node scripts/static-certbot-hook.mjs cleanup','--config-dir',config,'--work-dir',join(temporary,'certificate-work'),'--logs-dir',join(temporary,'certificate-logs'),'--cert-name','isolated-site','-d',host],{STATIC_SITE_HOST:host,STATIC_SITE_TARGET:target,STATIC_SSH_ARGS:JSON.stringify(args)});
+   const folder=join(config,'live','isolated-site');
+   const [cert,key,cabundle]=await Promise.all(['cert.pem','privkey.pem','chain.pem'].map(file=>readFile(join(folder,file),'utf8')));
+   await api('SSL','install_ssl',{domain:host,cert,key,cabundle},true);
+   console.log('Domain certificate installed through the hosting API.');
  }
  let secure=false;
  for(let attempt=0;attempt<12;attempt++){
