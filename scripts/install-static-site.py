@@ -10,6 +10,40 @@ home = pathlib.Path.home().resolve()
 if target.parent != home or target.name != p['hostname'] or target.is_symlink() or target.resolve() != target:
     raise SystemExit('Isolated target check failed.')
 target.mkdir(exist_ok=True)
+auth_file = None
+if 'stats/.htaccess' in p['files']:
+    import re
+    private = home / '.static-site-private' / p['hostname']
+    auth_root = home / '.static-site-auth' / p['hostname']
+    for folder in (private, auth_root):
+        if folder.is_symlink() or folder.parent.is_symlink():
+            raise SystemExit('Private directory must not be a symlink.')
+        for root in p['webroots']:
+            public = pathlib.Path(root).resolve()
+            if folder == public or public in folder.resolve().parents:
+                raise SystemExit('Private directory overlaps a public document root.')
+    private.parent.mkdir(mode=0o700,exist_ok=True)
+    private.mkdir(mode=0o700,exist_ok=True)
+    os.chmod(str(private.parent),0o700)
+    os.chmod(str(private),0o700)
+    # Apache must traverse the auth directory to read the bcrypt verifier.
+    # Visit data lives separately in the owner-only directory above.
+    auth_root.parent.mkdir(mode=0o711,exist_ok=True)
+    auth_root.mkdir(mode=0o711,exist_ok=True)
+    auth_file = auth_root / 'passwd'
+    if auth_file.is_symlink():
+        raise SystemExit('Invalid authentication file.')
+    auth_line = p.get('privateConfig',{}).get('statsAuthLine')
+    if auth_line is not None:
+        if not re.fullmatch(r'clipo:\$2[by]\$12\$[./A-Za-z0-9]{53}\n',auth_line):
+            raise SystemExit('Invalid private authentication verifier.')
+        if auth_file.exists() and auth_file.read_text() != auth_line:
+            raise SystemExit('Existing private access differs; explicit rotation is required.')
+        if not auth_file.exists():
+            auth_file.write_text(auth_line)
+            os.chmod(str(auth_file),0o644)
+    if not auth_file.is_file():
+        raise SystemExit('Private authentication needs provisioning before publication.')
 marker = target / '.static-site-owner'
 if marker.exists():
     if marker.read_text() != p['hostname']:
@@ -32,7 +66,7 @@ else:
             raise SystemExit('Backup overlaps a public document root.')
     backup.mkdir(mode=0o700,parents=True,exist_ok=True)
     os.chmod(str(backup.parent.parent),0o700)
-    for name, encoded in p['files'].items():
+    for name, encoded in sorted(p['files'].items(),key=lambda item:(0 if item[0].endswith('.htaccess') else 1,item[0])):
         parts=pathlib.PurePosixPath(name).parts
         if not parts or name.startswith('/') or '..' in parts or any(part.startswith('.') for part in parts if part != '.htaccess'):
             raise SystemExit('Unsafe release path.')
@@ -46,6 +80,8 @@ else:
                 saved.parent.mkdir(parents=True,exist_ok=True)
                 shutil.copy2(str(destination),str(saved))
         content=base64.b64decode(encoded,validate=True)
+        if auth_file is not None:
+            content=content.replace(b'__PRIVATE_STATS_AUTH_FILE__',str(auth_file).encode('utf-8'))
         if len(content)>2*1024*1024:
             raise SystemExit('Static file exceeds limit.')
         temporary=destination.with_name(destination.name+'.release-tmp')
@@ -59,21 +95,21 @@ else:
     text=config.read_text()
     text+='\n<Files ".static-site-owner">\nRequire all denied\n</Files>\n'
     config.write_text(text)
+if auth_file is not None and not p.get('httpsOnly'):
+    import subprocess,tempfile
+    php=shutil.which('php')
+    if not php:
+        raise SystemExit('PHP runtime is required for the private counter.')
+    for name in ('counter.php','visit.php','stats/index.php'):
+        result=subprocess.run([php,'-l',str(target/name)],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+        if result.returncode:
+            raise SystemExit('PHP syntax validation failed.')
+    with tempfile.TemporaryDirectory(dir=str(private),prefix='self-test-') as testing:
+        test_file=str(pathlib.Path(testing)/'views.json')
+        code="require "+json.dumps(str(target/'counter.php'))+"; clipo_count('fr'); clipo_count('es'); $d=clipo_count(); if($d['total']!==2)exit(1); echo 'Private counter self-test passed.';"
+        environment=dict(os.environ,CLIPO_COUNTER_TEST_FILE=test_file)
+        result=subprocess.run([php,'-r',code],env=environment,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+        if result.returncode or b'self-test passed' not in result.stdout:
+            raise SystemExit('Private counter self-test failed.')
+        print('Private counter self-test passed.')
 print('Static release verified on isolated document root.')
-if not p.get('httpsOnly'):
-    # Metadata only; keep report contents and visitor data behind hosting authentication.
-    candidates=[]
-    for folder in (home/'tmp'/'awstats',home/'tmp'/'webalizer'):
-        if folder.is_dir():
-            candidates.extend(x for x in folder.rglob('*') if p['hostname'] in x.name and x.is_file())
-    print('Private report configuration present:',any(x.suffix=='.conf' for x in candidates))
-    print('Private report data present:',any(x.suffix=='.txt' for x in candidates))
-    module=pathlib.Path('/usr/local/cpanel/Cpanel/API/StatsManager.pm')
-    if module.is_file():
-        import re
-        source=module.read_text()
-        for method in ('get_configuration','save_configuration'):
-            match=re.search(r'^sub '+method+r'\s*\{(.*?)(?=^sub |\Z)',source,re.M|re.S)
-            if match:
-                names=sorted(set(re.findall(r"(?:get|_get|required)\(\s*['\"]([a-zA-Z0-9_]+)['\"]",match.group(1))))
-                print('Statistics configuration method:',method,'; parameter names:',','.join(names))

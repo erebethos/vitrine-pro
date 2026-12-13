@@ -35,20 +35,6 @@ async function api(module,method,params={},post=false){
 }
 function roots(data,found=[]){if(data&&typeof data==='object'){if(data.documentroot)found.push(data.documentroot);for(const v of Object.values(data))if(typeof v==='object')roots(v,found);}return found;}
 function findDomain(data,domain){if(data&&typeof data==='object'){if(data.domain===domain&&data.documentroot)return data;for(const value of Object.values(data)){if(typeof value==='object'){const match=findDomain(value,domain);if(match)return match;}}}return null;}
-// Configuration only: never print visit counts, raw access logs, IPs or report URLs.
-async function privateStatisticsConfiguration(){
- // AWStats listing has no UAPI equivalent; use the documented read-only API 2 operation.
- try{
-  const url=new URL(`https://${server}:2083/json-api/cpanel`);
-  for(const [key,value]of Object.entries({cpanel_jsonapi_user:user,cpanel_jsonapi_apiversion:'2',cpanel_jsonapi_module:'Stats',cpanel_jsonapi_func:'listawstats'}))url.searchParams.set(key,value);
-  const response=await fetch(url,{headers,redirect:'error',signal:AbortSignal.timeout(30000)});
-  const result=(await response.json()).cpanelresult;
-  if(result?.event?.result!==1||!Array.isArray(result.data))throw new Error('Report listing unavailable.');
-  console.log('Authenticated AWStats report listed:',result.data.some(item=>JSON.stringify(item).includes(host)));
- }catch{console.log('Authenticated report list could not be verified.');}
- try{await api('Stats','get_stats_daily',{domain:host});console.log('Authenticated daily statistics API available.');}
- catch{console.log('Daily statistics not yet available through API.');}
-}
 async function execute(args,input){await new Promise((resolve,reject)=>{const child=spawn('ssh',args,{stdio:['pipe','inherit','inherit'],timeout:180000});child.stdin.on('error',reject);child.stdin.end(input);child.on('error',reject);child.on('close',code=>code===0?resolve():reject(new Error(`Remote deployment failed (${code}).`)));});}
 async function local(command,args,extra={}){await new Promise((resolve,reject)=>{const child=spawn(command,args,{stdio:'inherit',env:{...env,...extra},timeout:240000});child.on('error',reject);child.on('close',code=>code===0?resolve():reject(new Error('Certificate client failed.')));});}
 async function tlsDays(){return new Promise(resolve=>{let done=false;const finish=value=>{if(!done){done=true;socket.destroy();resolve(value);}};const socket=connect({host,port:443,servername:host,rejectUnauthorized:true},()=>finish((Date.parse(socket.getPeerCertificate().valid_to)-Date.now())/86400000));socket.setTimeout(10000,()=>finish(0));socket.on('error',()=>finish(0));});}
@@ -62,7 +48,6 @@ try{
    inventory=await api('DomainInfo','domains_data',{format:'list'});domain=findDomain(inventory,host);
  }
  if(!domain||domain.documentroot.replace(/\/$/,'')!==target)throw new Error('Isolated document root not confirmed.');
- await privateStatisticsConfiguration();
  const ipResponse=await fetch('https://api4.ipify.org?format=json',{signal:AbortSignal.timeout(20000)});runnerIp=(await ipResponse.json()).ip;
  if(isIP(runnerIp)!==4)throw new Error('Runner IPv4 unavailable.');
  const previous=await api('SshWhitelist','list');
@@ -101,6 +86,13 @@ try{
  await execute(args,`PAYLOAD = ${JSON.stringify(JSON.stringify({...payload,httpsOnly:true}))}\n${remote}`);
  const response=await fetch(`https://${host}/`,{signal:AbortSignal.timeout(20000)});
  if(!response.ok||!(await response.text()).includes(release.expectedTitle))throw new Error('Final HTTPS check failed.');
+ if(release.files['stats/index.php']){
+  const protectedPage=await fetch(`https://${host}/stats/`,{redirect:'manual',signal:AbortSignal.timeout(20000)});
+  if(protectedPage.status!==401||!protectedPage.headers.get('www-authenticate')?.startsWith('Basic'))throw new Error('Private statistics authentication not confirmed.');
+  const endpoint=await fetch(`https://${host}/visit.php`,{redirect:'manual',signal:AbortSignal.timeout(20000)});
+  if(endpoint.status!==405)throw new Error('Counter PHP endpoint not confirmed.');
+  console.log('Private statistics authentication and PHP endpoint verified.');
+ }
  console.log('Public HTTPS release verified.');
 }finally{
  let cleanupFailed=false;
