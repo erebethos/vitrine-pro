@@ -1,0 +1,25 @@
+name: Deliver an isolated static site
+on:
+  push:
+    branches: [static-site-delivery]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: isolated-static-site
+  cancel-in-progress: false
+jobs:
+  deliver:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Delivery key or encrypted release
+        env:
+          O2_SSH_USER: ${{ secrets.O2_SSH_USER }}
+          O2_SSH_PRIVATE_KEY: ${{ secrets.O2_SSH_PRIVATE_KEY }}
+          O2_SSH_KNOWN_HOSTS: ${{ secrets.O2_SSH_KNOWN_HOSTS }}
+          O2_CPANEL_TOKEN: ${{ secrets.O2_CPANEL_TOKEN }}
+        run: node scripts/deliver-static-site.mjs
