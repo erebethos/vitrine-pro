@@ -10,6 +10,7 @@ const envelope=await readFile(new URL('../ops/static-release.enc.json',import.me
 if(!envelope){console.log(`DELIVERY_PUBLIC_KEY=${deliveryPublicKey(env.O2_SSH_PRIVATE_KEY)}`);process.exit(0);}
 const release=openEnvelope(JSON.parse(envelope),env.O2_SSH_PRIVATE_KEY);
 const host=release.hostname;
+console.log(`::add-mask::${host}`);
 const user=env.O2_SSH_USER;
 if(!/^[a-z0-9_]{1,32}$/.test(user||''))throw new Error('Invalid configured account.');
 if(!/^[a-z][a-z0-9-]{0,40}\.jobandjudith\.com$/.test(host||'')||/^(portfolio|www|mail|ftp|cpanel|webmail)\./.test(host))throw new Error('An isolated new subdomain is required.');
@@ -58,8 +59,11 @@ try{
  const payload={...release,target,revision:env.GITHUB_SHA,webroots:roots(inventory)};
  await execute(args,`PAYLOAD = ${JSON.stringify(JSON.stringify(payload))}\n${remote}`);
  console.log('Isolated static files installed.');
- await api('SSL','start_autossl_check');
- console.log('TLS certificate check requested.');
+ try{await api('SSL','start_autossl_check');console.log('TLS certificate check requested.');}
+ catch{
+   await execute(args,`import pathlib,re\nroot=pathlib.Path('/usr/local/cpanel/Cpanel/API')\nfor path in root.glob('*.pm'):\n if any(word in path.name.lower() for word in ('encrypt','ssl','acme')):\n  try:\n   text=path.read_text()\n   print('Certificate module:',path.name,'; methods:',','.join(re.findall(r'^sub ([a-zA-Z0-9_]+)',text,re.M)))\n  except OSError: pass\n`);
+   throw new Error('Host uses a separate certificate provider.');
+ }
  let secure=false;
  for(let attempt=0;attempt<12;attempt++){
    try{const response=await fetch(`https://${host}/`,{redirect:'manual',signal:AbortSignal.timeout(10000)});const body=await response.text();if(response.status===200&&body.includes(release.expectedTitle)){secure=true;break;}}catch{}
