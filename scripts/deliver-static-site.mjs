@@ -35,6 +35,14 @@ async function api(module,method,params={},post=false){
 }
 function roots(data,found=[]){if(data&&typeof data==='object'){if(data.documentroot)found.push(data.documentroot);for(const v of Object.values(data))if(typeof v==='object')roots(v,found);}return found;}
 function findDomain(data,domain){if(data&&typeof data==='object'){if(data.domain===domain&&data.documentroot)return data;for(const value of Object.values(data)){if(typeof value==='object'){const match=findDomain(value,domain);if(match)return match;}}}return null;}
+// Configuration only: never print visit counts, raw access logs, IPs or report URLs.
+async function privateStatisticsConfiguration(){
+ try{
+  const config=await api('StatsManager','get_configuration');
+  const shape=(v,depth=0)=>depth>5?typeof v:Array.isArray(v)?v.slice(0,2).map(x=>shape(x,depth+1)):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).map(([k,x])=>[/^[a-z0-9-]+\./i.test(k)?'[domain]':k,shape(x,depth+1)])):typeof v==='boolean'||typeof v==='number'?v:typeof v==='string'&&/^(awstats|analog|webalizer|enabled|disabled|0|1)$/.test(v)?v:typeof v;
+  console.log('Private statistics configuration schema:',JSON.stringify(shape(config)));
+ }catch{console.log('Private statistics configuration API unavailable; check hosting reports.');}
+}
 async function execute(args,input){await new Promise((resolve,reject)=>{const child=spawn('ssh',args,{stdio:['pipe','inherit','inherit'],timeout:180000});child.stdin.on('error',reject);child.stdin.end(input);child.on('error',reject);child.on('close',code=>code===0?resolve():reject(new Error(`Remote deployment failed (${code}).`)));});}
 async function local(command,args,extra={}){await new Promise((resolve,reject)=>{const child=spawn(command,args,{stdio:'inherit',env:{...env,...extra},timeout:240000});child.on('error',reject);child.on('close',code=>code===0?resolve():reject(new Error('Certificate client failed.')));});}
 async function tlsDays(){return new Promise(resolve=>{let done=false;const finish=value=>{if(!done){done=true;socket.destroy();resolve(value);}};const socket=connect({host,port:443,servername:host,rejectUnauthorized:true},()=>finish((Date.parse(socket.getPeerCertificate().valid_to)-Date.now())/86400000));socket.setTimeout(10000,()=>finish(0));socket.on('error',()=>finish(0));});}
@@ -48,6 +56,7 @@ try{
    inventory=await api('DomainInfo','domains_data',{format:'list'});domain=findDomain(inventory,host);
  }
  if(!domain||domain.documentroot.replace(/\/$/,'')!==target)throw new Error('Isolated document root not confirmed.');
+ await privateStatisticsConfiguration();
  const ipResponse=await fetch('https://api4.ipify.org?format=json',{signal:AbortSignal.timeout(20000)});runnerIp=(await ipResponse.json()).ip;
  if(isIP(runnerIp)!==4)throw new Error('Runner IPv4 unavailable.');
  const previous=await api('SshWhitelist','list');
