@@ -37,11 +37,15 @@ function roots(data,found=[]){if(data&&typeof data==='object'){if(data.documentr
 function findDomain(data,domain){if(data&&typeof data==='object'){if(data.domain===domain&&data.documentroot)return data;for(const value of Object.values(data)){if(typeof value==='object'){const match=findDomain(value,domain);if(match)return match;}}}return null;}
 // Configuration only: never print visit counts, raw access logs, IPs or report URLs.
 async function privateStatisticsConfiguration(){
+ // AWStats listing has no UAPI equivalent; use the documented read-only API 2 operation.
  try{
-  const config=await api('StatsManager','get_configuration');
-  const shape=(v,depth=0)=>depth>5?typeof v:Array.isArray(v)?v.slice(0,2).map(x=>shape(x,depth+1)):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).map(([k,x])=>[/^[a-z0-9-]+\./i.test(k)?'[domain]':k,shape(x,depth+1)])):typeof v==='boolean'||typeof v==='number'?v:typeof v==='string'&&/^(awstats|analog|webalizer|enabled|disabled|0|1)$/.test(v)?v:typeof v;
-  console.log('Private statistics configuration schema:',JSON.stringify(shape(config)));
- }catch{console.log('Private statistics configuration API unavailable; check hosting reports.');}
+  const url=new URL(`https://${server}:2083/json-api/cpanel`);
+  for(const [key,value]of Object.entries({cpanel_jsonapi_user:user,cpanel_jsonapi_apiversion:'2',cpanel_jsonapi_module:'Stats',cpanel_jsonapi_func:'listawstats'}))url.searchParams.set(key,value);
+  const response=await fetch(url,{headers,redirect:'error',signal:AbortSignal.timeout(30000)});
+  const result=(await response.json()).cpanelresult;
+  if(result?.event?.result!==1||!Array.isArray(result.data))throw new Error('Report listing unavailable.');
+  console.log('Authenticated AWStats report listed:',result.data.some(item=>JSON.stringify(item).includes(host)));
+ }catch{console.log('Authenticated report list could not be verified.');}
  try{await api('Stats','get_stats_daily',{domain:host});console.log('Authenticated daily statistics API available.');}
  catch{console.log('Daily statistics not yet available through API.');}
 }
